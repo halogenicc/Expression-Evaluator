@@ -1,6 +1,8 @@
 #include <iostream>
 #include <stack>
 #include <string>
+#include <map>
+#include <cctype>
 #include <vector>
 
 using namespace std;
@@ -17,7 +19,7 @@ int getPrec(const string& op) {
     return 0;
 }
 
-// Split expression into tokens (numbers and operators only)
+// Split expression into tokens (numbers, variables, operators)
 vector<string> tokenize(const string& expr) {
     vector<string> tokens;
     int i = 0;
@@ -28,7 +30,17 @@ vector<string> tokenize(const string& expr) {
             i++;
             continue;
         }
-        if (isdigit(expr[i])) {
+        // Variable name
+        if (isalpha(expr[i]) || expr[i] == '_') {
+            string var = "";
+            while (i < n && (isalnum(expr[i]) || expr[i] == '_')) {
+                var += expr[i];
+                i++;
+            }
+            tokens.push_back(var);
+        }
+        // Number
+        else if (isdigit(expr[i])) {
             string num = "";
             while (i < n && (isdigit(expr[i]) || expr[i] == '.')) {
                 num += expr[i];
@@ -60,7 +72,8 @@ vector<string> toPostfix(const vector<string>& tokens) {
     for (int i = 0; i < (int)tokens.size(); i++) {
         const string& tok = tokens[i];
 
-        if (!tok.empty() && isdigit(tok[0])) {
+        // Operand: number or variable
+        if (!tok.empty() && (isdigit(tok[0]) || isalpha(tok[0]) || tok[0] == '_')) {
             out.push_back(tok);
         }
         else if (tok == "(") {
@@ -103,8 +116,24 @@ vector<string> toPostfix(const vector<string>& tokens) {
     return out;
 }
 
-// Evaluate postfix expression
-double evaluate(const vector<string>& postfix) {
+// Collect unique variable names in order of first appearance
+vector<string> getVariables(const vector<string>& tokens) {
+    vector<string> vars;
+    for (int i = 0; i < (int)tokens.size(); i++) {
+        const string& tok = tokens[i];
+        if (!tok.empty() && (isalpha(tok[0]) || tok[0] == '_')) {
+            bool found = false;
+            for (int j = 0; j < (int)vars.size(); j++) {
+                if (vars[j] == tok) { found = true; break; }
+            }
+            if (!found) vars.push_back(tok);
+        }
+    }
+    return vars;
+}
+
+// Evaluate postfix expression with variable values
+double evaluate(const vector<string>& postfix, const map<string, double>& mp) {
     stack<double> st;
 
     for (int i = 0; i < (int)postfix.size(); i++) {
@@ -113,9 +142,17 @@ double evaluate(const vector<string>& postfix) {
         if (!tok.empty() && isdigit(tok[0])) {
             st.push(stod(tok));
         }
+        else if (!tok.empty() && (isalpha(tok[0]) || tok[0] == '_')) {
+            map<string, double>::const_iterator it = mp.find(tok);
+            if (it == mp.end()) {
+                cerr << "Runtime error: variable '" << tok << "' not found" << endl;
+                exit(2);
+            }
+            st.push(it->second);
+        }
         else if (tok.size() == 1 && isOperator(tok[0])) {
             if (st.size() < 2) {
-                cerr << "Runtime error: not enough operands" << endl;
+                cerr << "Runtime error: not enough operands for operator '" << tok << "'" << endl;
                 exit(2);
             }
             double b = st.top(); st.pop();
@@ -151,8 +188,18 @@ int main() {
     }
 
     vector<string> tokens = tokenize(input);
+    vector<string> vars = getVariables(tokens);
+    map<string, double> mp;
+
+    for (int i = 0; i < (int)vars.size(); i++) {
+        cout << "Enter value for " << vars[i] << ": ";
+        double val;
+        cin >> val;
+        mp[vars[i]] = val;
+    }
+
     vector<string> postfix = toPostfix(tokens);
-    double result = evaluate(postfix);
+    double result = evaluate(postfix, mp);
 
     cout << "Result: " << result << endl;
     return 0;
